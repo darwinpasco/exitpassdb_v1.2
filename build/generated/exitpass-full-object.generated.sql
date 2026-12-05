@@ -20923,7 +20923,7 @@ ON CONFLICT ON CONSTRAINT uq_vendor_endpoints__vendor_endpoint_code DO UPDATE SE
 -- 8. Payment rails
 INSERT INTO payments.payment_rails (payment_rail_id, rail_code, rail_name, provider_code, rail_type, supported_currency_code, rail_status, is_primary, is_fallback, provider_profile_ref, configuration_ref, effective_from, created_by_service_identity_id, updated_by_service_identity_id) VALUES('c3a04815-588f-5f6f-9dfb-84e296bb2e10','PAYMONGO_QRPH_DEV','PayMongo QRPh Development','PAYMONGO','QRPH','PHP','ACTIVE',true,false,'paymongo-dev','payment-rail/paymongo/qrph/dev',now(),'1f2ffdfb-c4a9-5a00-a656-9f3a132b1978','1f2ffdfb-c4a9-5a00-a656-9f3a132b1978'),
 ('9111f61d-0d5c-58fe-a67a-13f181ed0164','PAYMONGO_CHECKOUT_DEV','PayMongo Hosted Checkout Development','PAYMONGO','HOSTED_CHECKOUT','PHP','ACTIVE',false,false,'paymongo-dev','payment-rail/paymongo/checkout/dev',now(),'1f2ffdfb-c4a9-5a00-a656-9f3a132b1978','1f2ffdfb-c4a9-5a00-a656-9f3a132b1978'),
-('4128af61-d576-51b2-b087-c8f1cbb462ff','AUB_QRPH_DEV','AUB QRPh Development','AUB','QRPH','PHP','DRAFT',false,true,'aub-dev','payment-rail/aub/qrph/dev',now(),'1f2ffdfb-c4a9-5a00-a656-9f3a132b1978','1f2ffdfb-c4a9-5a00-a656-9f3a132b1978'),
+('4128af61-d576-51b2-b087-c8f1cbb462ff','AUB_QRPH','AUB QRPh','AUB','QRPH','PHP','DRAFT',false,true,'aub-dev','payment-rail/aub/qrph',now(),'1f2ffdfb-c4a9-5a00-a656-9f3a132b1978','1f2ffdfb-c4a9-5a00-a656-9f3a132b1978'),
 ('58f3e66a-21b9-5f97-bb59-32953a1f504b','MOCK_QRPH_DEV','Mock QRPh Development','MOCK','QRPH','PHP','ACTIVE',false,true,'mock-dev','payment-rail/mock/qrph/dev',now(),'1f2ffdfb-c4a9-5a00-a656-9f3a132b1978','1f2ffdfb-c4a9-5a00-a656-9f3a132b1978')
 ON CONFLICT ON CONSTRAINT uq_payment_rails__rail_code DO UPDATE SET
   rail_name = EXCLUDED.rail_name, provider_code = EXCLUDED.provider_code, rail_type = EXCLUDED.rail_type,
@@ -23878,15 +23878,27 @@ BEGIN
     WHERE pr.rail_status = 'ACTIVE'
       AND pr.supported_currency_code = v_tariff.currency_code
       AND (
-             pr.provider_code = p_payment_provider_code
-          OR pr.rail_code = p_payment_provider_code
+             (
+                    upper(btrim(p_payment_provider_code)) = 'AUB_QRPH'
+                AND pr.rail_code = 'AUB_QRPH'
+                AND pr.provider_code = 'AUB'
+                AND pr.rail_type = 'QRPH'
+             )
+          OR (
+                    upper(btrim(p_payment_provider_code)) IS DISTINCT FROM 'AUB_QRPH'
+                AND (
+                       pr.provider_code = p_payment_provider_code
+                    OR pr.rail_code = p_payment_provider_code
+                )
+             )
       )
       AND pr.effective_from <= p_now
       AND (pr.effective_to IS NULL OR pr.effective_to > p_now)
     ORDER BY pr.is_primary DESC, pr.created_at ASC
     LIMIT 1;
 
-    IF v_payment_rail_id IS NULL THEN
+    IF v_payment_rail_id IS NULL
+       AND upper(btrim(p_payment_provider_code)) IS DISTINCT FROM 'AUB_QRPH' THEN
         SELECT pr.payment_rail_id, pr.provider_code
         INTO v_payment_rail_id, v_resolved_payment_provider_code
         FROM payments.payment_rails AS pr
