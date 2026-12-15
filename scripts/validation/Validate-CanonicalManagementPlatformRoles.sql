@@ -20,7 +20,8 @@ DECLARE
     'statutory-discounts.decision.reject','statutory-discounts.policy.resolve',
     'fiscal-issuance.status.read','fiscal-issuance.void.command',
     'operator-workflow-audit.view','projection-health.view',
-    'vendor-acknowledgments.view','ticket.lookup','shift.view','shift.manage'];
+    'vendor-acknowledgments.view','ticket.lookup','shift.view','shift.manage',
+    'pitx-submission-report.view'];
   site_operator_permissions constant text[] := ARRAY[
     'statutory-discounts.session.lookup','statutory-discounts.draft.view',
     'statutory-discounts.draft.create','statutory-discounts.evidence.view',
@@ -100,14 +101,15 @@ BEGIN
 
   IF (SELECT count(*) FROM identity.role_permissions rp
       JOIN identity.roles r ON r.role_id=rp.role_id
-      WHERE r.role_code='SYSTEM_ADMINISTRATOR' AND rp.binding_status='ACTIVE')<>42
+      WHERE r.role_code='SYSTEM_ADMINISTRATOR' AND rp.binding_status='ACTIVE')<>43
      OR EXISTS (
       SELECT 1 FROM identity.role_permissions rp
       JOIN identity.roles r ON r.role_id=rp.role_id
       JOIN identity.permissions p ON p.permission_id=rp.permission_id
       WHERE r.role_code='SYSTEM_ADMINISTRATOR' AND rp.binding_status='ACTIVE'
         AND p.permission_domain NOT IN
-          ('management-platform','administration','identity','human-authentication','platform-config'))
+          ('management-platform','administration','identity','human-authentication','platform-config')
+        AND p.permission_code <> 'pitx-submission-report.view')
      OR EXISTS (
       SELECT 1 FROM identity.role_permissions rp
       JOIN identity.roles r ON r.role_id=rp.role_id
@@ -118,7 +120,7 @@ BEGIN
           OR p.permission_code LIKE 'policy-import.%'
           OR p.permission_code LIKE 'apt.%'
           OR p.permission_code LIKE 'parking-attendant.%')) THEN
-    RAISE EXCEPTION 'System Administrator is not restricted to its 42 administrative permissions.';
+    RAISE EXCEPTION 'System Administrator is not restricted to its 42 administrative permissions plus PITX submission report read.';
   END IF;
 
   IF EXISTS (
@@ -148,7 +150,7 @@ BEGIN
       WHERE r.role_code='OPERATIONS_SUPERVISOR' AND rp.binding_status='ACTIVE')
        IS DISTINCT FROM (SELECT array_agg(code ORDER BY code) FROM unnest(operations_supervisor_permissions) code)
   THEN
-    RAISE EXCEPTION 'Operations Supervisor permission bundle does not match the approved 20 permissions.';
+    RAISE EXCEPTION 'Operations Supervisor permission bundle does not match the approved 21 permissions.';
   END IF;
 
   IF (SELECT array_agg(p.permission_code::text ORDER BY p.permission_code)

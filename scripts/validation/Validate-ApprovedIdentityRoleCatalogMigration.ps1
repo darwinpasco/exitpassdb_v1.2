@@ -11,17 +11,31 @@ $sourcePath = Join-Path $RepoRoot 'objects\reference-data\identity.v13-managemen
 $migrationPath = Join-Path $RepoRoot 'migrations\20260917120000_v13_approved_identity_role_catalog.sql'
 $directAddMigrationPath = Join-Path $RepoRoot 'migrations\20260918120000_v13_all_approved_roles_direct_add.sql'
 $removeElevatedMigrationPath = Join-Path $RepoRoot 'migrations\20260919120000_v13_remove_elevated_role_workflow.sql'
+$pitxReportMigrationPath = Join-Path $RepoRoot 'migrations\20261215120000_pitx_submission_report_permission.sql'
 
 function Read-NormalizedSql([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path)) { throw "Required SQL file not found: $Path" }
     return ((Get-Content -LiteralPath $Path -Raw) -replace "`r`n", "`n" -replace "`r", "`n").TrimEnd()
 }
 
+function Get-NormalizedSqlSha256([string]$Sql) {
+    $utf8 = New-Object -TypeName System.Text.UTF8Encoding -ArgumentList $false
+    $sha256 = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        return ([System.BitConverter]::ToString($sha256.ComputeHash($utf8.GetBytes($Sql)))).Replace('-', '')
+    }
+    finally {
+        $sha256.Dispose()
+    }
+}
+
 $source = Read-NormalizedSql $sourcePath
 $migration = Read-NormalizedSql $migrationPath
-if ($source -cne $migration) {
-    throw 'The approved Identity/RBAC migration has drifted from the canonical clean-build reference data.'
+$historicalMigrationHash = Get-NormalizedSqlSha256 $migration
+if ($historicalMigrationHash -cne '36DB7227F4D73111D21EEDB3B4FAFF6F7E84362CDD405A292D6D3C9F410207B9') {
+    throw 'The already-applied approved Identity/RBAC migration changed unexpectedly.'
 }
+$pitxReportMigration = Read-NormalizedSql $pitxReportMigrationPath
 
 $approvedCodes = @(
     'SYSTEM_ADMINISTRATOR','OPERATIONS_SUPERVISOR','SITE_OPERATOR','PARKING_ATTENDANT',
@@ -45,4 +59,20 @@ if ($source.Contains("SELECT 'SYSTEM_ADMIN',p.permission_code")) {
     throw 'Superseded SYSTEM_ADMIN all-permissions expansion remains in canonical source.'
 }
 
-Write-Host 'Approved Identity/RBAC clean-build and migration SQL are byte-equivalent after newline normalization.'
+foreach ($roleCode in @('SYSTEM_ADMINISTRATOR','OPERATIONS_SUPERVISOR')) {
+    $binding = "('$roleCode','pitx-submission-report.view')"
+    if (-not $source.Contains($binding)) {
+        throw "Canonical clean-build reference data is missing $binding."
+    }
+    if (-not $pitxReportMigration.Contains("('$roleCode')")) {
+        throw "Forward PITX submission report migration is missing $roleCode."
+    }
+}
+if (-not $source.Contains("('pitx-submission-report.view','View PITX submission report'")) {
+    throw 'Canonical clean-build reference data is missing pitx-submission-report.view.'
+}
+if ($source -match "\('(?:SITE_OPERATOR|PARKING_ATTENDANT|APT_CASHIER_OPERATOR|FINANCE_RECONCILIATION_ANALYST|COMPLIANCE_POLICY_ADMINISTRATOR|EXECUTIVE_MANAGEMENT)','pitx-submission-report\.view'\)") {
+    throw 'Canonical clean-build reference data grants PITX submission report authority outside the approved pair.'
+}
+
+Write-Host 'Approved Identity/RBAC historical migration is unchanged and the forward PITX submission report permission is preserved by canonical clean-build reference data.'
