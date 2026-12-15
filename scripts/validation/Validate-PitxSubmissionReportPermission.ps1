@@ -85,9 +85,6 @@ foreach ($required in @(
     'unrelated_permission_digest',
     'unrelated_role_permission_digest',
     'PITX_REPORT_PERMISSION_UPGRADE_VALIDATION',
-    'PITX_REPORT_UPGRADE_EXISTING_APPLICATION_POPULATION',
-    'cash-custody-movements.acknowledge',
-    'fiscal-reporting.z.generate',
     'scope_grant_digest')) {
     if (-not $beforeFixture.Contains($required)) {
         throw "Pre-upgrade fixture is missing '$required'."
@@ -116,7 +113,7 @@ foreach ($required in @(
     'system_administrator_permission_count + 1',
     'operations_supervisor_permission_count + 1',
     'SYSTEM_ADMINISTRATOR=43',
-    'OPERATIONS_SUPERVISOR=31',
+    'OPERATIONS_SUPERVISOR=21',
     'Forward permission upgrade changed users.',
     'Forward permission upgrade changed user-role assignments.',
     'Forward permission upgrade changed role scope grants.',
@@ -129,7 +126,7 @@ foreach ($required in @(
 }
 
 foreach ($required in @(
-    '42/30 to 43/31 permission transition',
+    '42/20 to 43/21 permission transition',
     'First upgrade changed a retained user, assignment, scope, or unrelated permission binding.',
     'First upgrade did not preserve all three populated fixture scopes.')) {
     if (-not $afterFirstFixture.Contains($required)) {

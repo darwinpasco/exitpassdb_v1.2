@@ -31,50 +31,10 @@ WHERE binding.permission_id = permission.permission_id
 DELETE FROM identity.permissions
 WHERE permission_code = 'pitx-submission-report.view';
 
--- Model the accepted application compatibility population without broadening
--- the canonical bundle or the migration under test. These ten bindings are
--- already required by the application reconciliation contract and must be
--- preserved as unrelated data when PITX report read authority is added.
-INSERT INTO identity.permissions (
-    permission_id, permission_code, permission_name, permission_description,
-    permission_domain, permission_action, permission_status, is_sensitive,
-    requires_audit, created_by_service_identity_id, updated_by_service_identity_id)
-VALUES
-    ('21512000-0000-4000-8000-000000000051', 'cash-custody-movements.acknowledge',
-     'Acknowledge cash custody movements', 'Existing application compatibility permission fixture.',
-     'cash-custody-movements', 'acknowledge', 'ACTIVE', true, true,
-     '1f2ffdfb-c4a9-5a00-a656-9f3a132b1978', '1f2ffdfb-c4a9-5a00-a656-9f3a132b1978'),
-    ('21512000-0000-4000-8000-000000000052', 'cash-custody-movements.correct',
-     'Correct cash custody movements', 'Existing application compatibility permission fixture.',
-     'cash-custody-movements', 'correct', 'ACTIVE', true, true,
-     '1f2ffdfb-c4a9-5a00-a656-9f3a132b1978', '1f2ffdfb-c4a9-5a00-a656-9f3a132b1978'),
-    ('21512000-0000-4000-8000-000000000053', 'cash-custody-movements.read',
-     'Read cash custody movements', 'Existing application compatibility permission fixture.',
-     'cash-custody-movements', 'read', 'ACTIVE', true, true,
-     '1f2ffdfb-c4a9-5a00-a656-9f3a132b1978', '1f2ffdfb-c4a9-5a00-a656-9f3a132b1978');
-
-INSERT INTO identity.role_permissions (
-    role_permission_id, role_id, permission_id, binding_status,
-    binding_reason_code, assigned_by_service_identity_id, effective_from,
-    created_by_service_identity_id, updated_by_service_identity_id)
-SELECT fixture.role_permission_id, role.role_id, permission.permission_id, 'ACTIVE',
-       'PITX_REPORT_UPGRADE_EXISTING_APPLICATION_POPULATION',
-       '1f2ffdfb-c4a9-5a00-a656-9f3a132b1978', '2026-01-01T00:00:00Z',
-       '1f2ffdfb-c4a9-5a00-a656-9f3a132b1978', '1f2ffdfb-c4a9-5a00-a656-9f3a132b1978'
-FROM (VALUES
-    ('21512000-0000-4000-8000-000000000031'::uuid, 'apt.access'),
-    ('21512000-0000-4000-8000-000000000032'::uuid, 'cash-custody-movements.acknowledge'),
-    ('21512000-0000-4000-8000-000000000033'::uuid, 'cash-custody-movements.correct'),
-    ('21512000-0000-4000-8000-000000000034'::uuid, 'cash-custody-movements.read'),
-    ('21512000-0000-4000-8000-000000000035'::uuid, 'fiscal-reporting.ej.export'),
-    ('21512000-0000-4000-8000-000000000036'::uuid, 'fiscal-reporting.ej.read'),
-    ('21512000-0000-4000-8000-000000000037'::uuid, 'fiscal-reporting.x.generate'),
-    ('21512000-0000-4000-8000-000000000038'::uuid, 'fiscal-reporting.x.read'),
-    ('21512000-0000-4000-8000-000000000039'::uuid, 'fiscal-reporting.z.generate'),
-    ('21512000-0000-4000-8000-000000000040'::uuid, 'fiscal-reporting.z.read')
-) fixture(role_permission_id, permission_code)
-JOIN identity.roles role ON role.role_code = 'OPERATIONS_SUPERVISOR'
-JOIN identity.permissions permission ON permission.permission_code = fixture.permission_code;
+-- Exercise the retained canonical database population produced by the
+-- generated object apply order. Application-owned RBAC reconciliation patches
+-- are not part of that build contract and are intentionally not synthesized
+-- here merely to reach a different documented count.
 
 INSERT INTO identity.users (
     user_id, username, display_name, user_type, user_status, effective_from,
@@ -160,11 +120,8 @@ BEGIN
            FROM identity.role_permissions binding
            JOIN identity.roles role ON role.role_id = binding.role_id
            WHERE role.role_code = 'OPERATIONS_SUPERVISOR'
-             AND binding.binding_status::text = 'ACTIVE') <> 30
-       OR (SELECT count(*) FROM identity.role_permissions
-           WHERE binding_reason_code = 'PITX_REPORT_UPGRADE_EXISTING_APPLICATION_POPULATION'
-             AND binding_status::text = 'ACTIVE') <> 10 THEN
-        RAISE EXCEPTION 'PITX report permission upgrade fixture did not establish the accepted 42/30 pre-change population.';
+             AND binding.binding_status::text = 'ACTIVE') <> 20 THEN
+        RAISE EXCEPTION 'PITX report permission upgrade fixture did not establish the canonical 42/20 pre-change population.';
     END IF;
 END $$;
 

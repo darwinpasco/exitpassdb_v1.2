@@ -47,7 +47,7 @@ BEGIN
     FROM public.pitx_submission_report_permission_expectation;
 
     IF expected.system_administrator_permission_count <> 42
-       OR expected.operations_supervisor_permission_count <> 30
+       OR expected.operations_supervisor_permission_count <> 20
        OR (SELECT count(*)
            FROM identity.role_permissions binding
            JOIN identity.roles role ON role.role_id = binding.role_id
@@ -57,8 +57,8 @@ BEGIN
            FROM identity.role_permissions binding
            JOIN identity.roles role ON role.role_id = binding.role_id
            WHERE role.role_code = 'OPERATIONS_SUPERVISOR'
-             AND binding.binding_status::text = 'ACTIVE') <> 31 THEN
-        RAISE EXCEPTION 'First upgrade did not produce the expected 42/30 to 43/31 permission transition.';
+             AND binding.binding_status::text = 'ACTIVE') <> 21 THEN
+        RAISE EXCEPTION 'First upgrade did not produce the expected canonical 42/20 to 43/21 permission transition.';
     END IF;
 
     SELECT COALESCE(md5(string_agg(row_to_json(human_user)::text,

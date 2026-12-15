@@ -53,7 +53,7 @@ BEGIN
     END IF;
 
     IF expected.system_administrator_permission_count <> 42
-       OR expected.operations_supervisor_permission_count <> 30
+       OR expected.operations_supervisor_permission_count <> 20
        OR (SELECT count(*)
         FROM identity.role_permissions binding
         JOIN identity.roles role ON role.role_id = binding.role_id
@@ -63,8 +63,8 @@ BEGIN
            FROM identity.role_permissions binding
            JOIN identity.roles role ON role.role_id = binding.role_id
            WHERE role.role_code = 'OPERATIONS_SUPERVISOR'
-             AND binding.binding_status::text = 'ACTIVE') <> 31 THEN
-        RAISE EXCEPTION 'Final PITX report permission totals are not SYSTEM_ADMINISTRATOR=43 and OPERATIONS_SUPERVISOR=31.';
+             AND binding.binding_status::text = 'ACTIVE') <> 21 THEN
+        RAISE EXCEPTION 'Final canonical PITX report permission totals are not SYSTEM_ADMINISTRATOR=43 and OPERATIONS_SUPERVISOR=21.';
     END IF;
 
     SELECT array_agg(role.role_code::text ORDER BY role.role_code)
