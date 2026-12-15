@@ -4,7 +4,11 @@ DO $$
 DECLARE
     expected public.pitx_submission_report_permission_expectation%ROWTYPE;
     actual_roles text[];
+    actual_user_digest text;
+    actual_user_role_digest text;
     actual_scope_digest text;
+    actual_unrelated_permission_digest text;
+    actual_unrelated_role_permission_digest text;
 BEGIN
     SELECT * INTO STRICT expected
     FROM public.pitx_submission_report_permission_expectation;
@@ -48,6 +52,21 @@ BEGIN
         RAISE EXCEPTION 'OPERATIONS_SUPERVISOR did not receive exactly one new permission.';
     END IF;
 
+    IF expected.system_administrator_permission_count <> 42
+       OR expected.operations_supervisor_permission_count <> 30
+       OR (SELECT count(*)
+        FROM identity.role_permissions binding
+        JOIN identity.roles role ON role.role_id = binding.role_id
+        WHERE role.role_code = 'SYSTEM_ADMINISTRATOR'
+          AND binding.binding_status::text = 'ACTIVE') <> 43
+       OR (SELECT count(*)
+           FROM identity.role_permissions binding
+           JOIN identity.roles role ON role.role_id = binding.role_id
+           WHERE role.role_code = 'OPERATIONS_SUPERVISOR'
+             AND binding.binding_status::text = 'ACTIVE') <> 31 THEN
+        RAISE EXCEPTION 'Final PITX report permission totals are not SYSTEM_ADMINISTRATOR=43 and OPERATIONS_SUPERVISOR=31.';
+    END IF;
+
     SELECT array_agg(role.role_code::text ORDER BY role.role_code)
     INTO actual_roles
     FROM identity.permissions permission
@@ -83,12 +102,29 @@ BEGIN
     END IF;
 
     SELECT COALESCE(md5(string_agg(
-        scope_grant.user_role_scope_grant_id::text || ':' ||
-        scope_grant.user_role_id::text || ':' ||
-        scope_grant.scope_type::text || ':' ||
-        COALESCE(scope_grant.site_group_id::text,'') || ':' ||
-        COALESCE(scope_grant.site_id::text,'') || ':' ||
-        scope_grant.grant_status::text,
+        row_to_json(human_user)::text,
+        '|' ORDER BY human_user.user_id)), md5(''))
+    INTO actual_user_digest
+    FROM identity.users human_user;
+
+    IF (SELECT count(*) FROM identity.users) <> expected.user_count
+       OR actual_user_digest IS DISTINCT FROM expected.user_digest THEN
+        RAISE EXCEPTION 'Forward permission upgrade changed users.';
+    END IF;
+
+    SELECT COALESCE(md5(string_agg(
+        row_to_json(assignment)::text,
+        '|' ORDER BY assignment.user_role_id)), md5(''))
+    INTO actual_user_role_digest
+    FROM identity.user_roles assignment;
+
+    IF (SELECT count(*) FROM identity.user_roles) <> expected.user_role_count
+       OR actual_user_role_digest IS DISTINCT FROM expected.user_role_digest THEN
+        RAISE EXCEPTION 'Forward permission upgrade changed user-role assignments.';
+    END IF;
+
+    SELECT COALESCE(md5(string_agg(
+        row_to_json(scope_grant)::text,
         '|' ORDER BY scope_grant.user_role_scope_grant_id)), md5(''))
     INTO actual_scope_digest
     FROM identity.user_role_scope_grants scope_grant;
@@ -96,6 +132,77 @@ BEGIN
     IF (SELECT count(*) FROM identity.user_role_scope_grants) <> expected.scope_grant_count
        OR actual_scope_digest IS DISTINCT FROM expected.scope_grant_digest THEN
         RAISE EXCEPTION 'Forward permission upgrade changed role scope grants.';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM identity.user_role_scope_grants scope_grant
+        JOIN identity.user_roles assignment ON assignment.user_role_id = scope_grant.user_role_id
+        JOIN identity.roles role ON role.role_id = assignment.role_id
+        WHERE scope_grant.user_role_scope_grant_id = '21512000-0000-4000-8000-000000000021'
+          AND assignment.user_role_id = '21512000-0000-4000-8000-000000000011'
+          AND role.role_code = 'SYSTEM_ADMINISTRATOR'
+          AND scope_grant.scope_type::text = 'GLOBAL'
+          AND scope_grant.site_id IS NULL
+          AND scope_grant.site_group_id IS NULL
+          AND scope_grant.grant_status::text = 'ACTIVE'
+    ) OR NOT EXISTS (
+        SELECT 1
+        FROM identity.user_role_scope_grants scope_grant
+        JOIN identity.user_roles assignment ON assignment.user_role_id = scope_grant.user_role_id
+        JOIN identity.roles role ON role.role_id = assignment.role_id
+        WHERE scope_grant.user_role_scope_grant_id = '21512000-0000-4000-8000-000000000022'
+          AND assignment.user_role_id = '21512000-0000-4000-8000-000000000012'
+          AND role.role_code = 'OPERATIONS_SUPERVISOR'
+          AND scope_grant.scope_type::text = 'SITE'
+          AND scope_grant.site_id IS NOT NULL
+          AND scope_grant.site_group_id IS NULL
+          AND scope_grant.grant_status::text = 'ACTIVE'
+    ) OR NOT EXISTS (
+        SELECT 1
+        FROM identity.user_role_scope_grants scope_grant
+        JOIN identity.user_roles assignment ON assignment.user_role_id = scope_grant.user_role_id
+        JOIN identity.roles role ON role.role_id = assignment.role_id
+        WHERE scope_grant.user_role_scope_grant_id = '21512000-0000-4000-8000-000000000023'
+          AND assignment.user_role_id = '21512000-0000-4000-8000-000000000013'
+          AND role.role_code = 'SITE_OPERATOR'
+          AND scope_grant.scope_type::text = 'SITE'
+          AND scope_grant.site_id IS NOT NULL
+          AND scope_grant.site_group_id IS NULL
+          AND scope_grant.grant_status::text = 'ACTIVE'
+    ) THEN
+        RAISE EXCEPTION 'Forward permission upgrade did not preserve the non-vacuous approved and unrelated role scopes.';
+    END IF;
+
+    SELECT COALESCE(md5(string_agg(
+        row_to_json(permission)::text,
+        '|' ORDER BY permission.permission_id)), md5(''))
+    INTO actual_unrelated_permission_digest
+    FROM identity.permissions permission
+    WHERE permission.permission_code <> 'pitx-submission-report.view';
+
+    IF (SELECT count(*) FROM identity.permissions permission
+        WHERE permission.permission_code <> 'pitx-submission-report.view')
+       <> expected.unrelated_permission_count
+       OR actual_unrelated_permission_digest IS DISTINCT FROM expected.unrelated_permission_digest THEN
+        RAISE EXCEPTION 'Forward permission upgrade changed unrelated permissions.';
+    END IF;
+
+    SELECT COALESCE(md5(string_agg(
+        row_to_json(binding)::text,
+        '|' ORDER BY binding.role_permission_id)), md5(''))
+    INTO actual_unrelated_role_permission_digest
+    FROM identity.role_permissions binding
+    JOIN identity.permissions permission ON permission.permission_id = binding.permission_id
+    WHERE permission.permission_code <> 'pitx-submission-report.view';
+
+    IF (SELECT count(*)
+        FROM identity.role_permissions binding
+        JOIN identity.permissions permission ON permission.permission_id = binding.permission_id
+        WHERE permission.permission_code <> 'pitx-submission-report.view')
+       <> expected.unrelated_role_permission_count
+       OR actual_unrelated_role_permission_digest IS DISTINCT FROM expected.unrelated_role_permission_digest THEN
+        RAISE EXCEPTION 'Forward permission upgrade changed unrelated role permissions.';
     END IF;
 END $$;
 

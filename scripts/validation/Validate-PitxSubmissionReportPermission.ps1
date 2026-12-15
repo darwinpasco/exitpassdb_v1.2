@@ -80,6 +80,14 @@ $afterReplayFixture = Get-Content -LiteralPath $fixturePaths[2] -Raw
 foreach ($required in @(
     'system_administrator_permission_count',
     'operations_supervisor_permission_count',
+    'user_role_count',
+    'user_role_digest',
+    'unrelated_permission_digest',
+    'unrelated_role_permission_digest',
+    'PITX_REPORT_PERMISSION_UPGRADE_VALIDATION',
+    'PITX_REPORT_UPGRADE_EXISTING_APPLICATION_POPULATION',
+    'cash-custody-movements.acknowledge',
+    'fiscal-reporting.z.generate',
     'scope_grant_digest')) {
     if (-not $beforeFixture.Contains($required)) {
         throw "Pre-upgrade fixture is missing '$required'."
@@ -107,10 +115,25 @@ foreach ($required in @(
 foreach ($required in @(
     'system_administrator_permission_count + 1',
     'operations_supervisor_permission_count + 1',
+    'SYSTEM_ADMINISTRATOR=43',
+    'OPERATIONS_SUPERVISOR=31',
+    'Forward permission upgrade changed users.',
+    'Forward permission upgrade changed user-role assignments.',
     'Forward permission upgrade changed role scope grants.',
+    'Forward permission upgrade changed unrelated permissions.',
+    'Forward permission upgrade changed unrelated role permissions.',
     'PITX_SUBMISSION_REPORT_PERMISSION_UPGRADE_VALID')) {
     if (-not $afterReplayFixture.Contains($required)) {
         throw "Replay fixture is missing '$required'."
+    }
+}
+
+foreach ($required in @(
+    '42/30 to 43/31 permission transition',
+    'First upgrade changed a retained user, assignment, scope, or unrelated permission binding.',
+    'First upgrade did not preserve all three populated fixture scopes.')) {
+    if (-not $afterFirstFixture.Contains($required)) {
+        throw "First-apply fixture is missing '$required'."
     }
 }
 
