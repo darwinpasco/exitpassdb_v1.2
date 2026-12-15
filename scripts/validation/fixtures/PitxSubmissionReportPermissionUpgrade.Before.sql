@@ -3,6 +3,7 @@
 BEGIN;
 
 CREATE TABLE public.pitx_submission_report_permission_expectation (
+    profile_name text NOT NULL,
     system_administrator_permission_count bigint NOT NULL,
     operations_supervisor_permission_count bigint NOT NULL,
     user_count bigint NOT NULL,
@@ -126,6 +127,7 @@ BEGIN
 END $$;
 
 INSERT INTO public.pitx_submission_report_permission_expectation (
+    profile_name,
     system_administrator_permission_count,
     operations_supervisor_permission_count,
     user_count,
@@ -139,6 +141,7 @@ INSERT INTO public.pitx_submission_report_permission_expectation (
     unrelated_role_permission_count,
     unrelated_role_permission_digest)
 SELECT
+    'CANONICAL_DATABASE',
     count(*) FILTER (WHERE role.role_code = 'SYSTEM_ADMINISTRATOR'),
     count(*) FILTER (WHERE role.role_code = 'OPERATIONS_SUPERVISOR'),
     (SELECT count(*) FROM identity.users),

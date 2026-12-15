@@ -10,14 +10,23 @@ $sourcePath = Join-Path $RepoRoot 'objects\reference-data\identity.v13-managemen
 $migrationPath = Join-Path $RepoRoot 'migrations\20261215120000_pitx_submission_report_permission.sql'
 $validatorPath = Join-Path $RepoRoot 'scripts\validation\Validate-PitxSubmissionReportPermission.sql'
 $atlasSumPath = Join-Path $RepoRoot 'migrations\atlas.sum'
+$beforeFixturePath = Join-Path $RepoRoot 'scripts\validation\fixtures\PitxSubmissionReportPermissionUpgrade.Before.sql'
+$retainedApplicationFixturePath = Join-Path $RepoRoot 'scripts\validation\fixtures\PitxSubmissionReportPermissionUpgrade.RetainedApplication.sql'
+$afterFirstFixturePath = Join-Path $RepoRoot 'scripts\validation\fixtures\PitxSubmissionReportPermissionUpgrade.AfterFirst.sql'
+$afterReplayFixturePath = Join-Path $RepoRoot 'scripts\validation\fixtures\PitxSubmissionReportPermissionUpgrade.AfterReplay.sql'
+$permissionIdentityConflictPath = Join-Path $RepoRoot 'scripts\validation\fixtures\PitxSubmissionReportPermissionConflict.PermissionIdentity.sql'
+$bindingIdentityConflictPath = Join-Path $RepoRoot 'scripts\validation\fixtures\PitxSubmissionReportPermissionConflict.BindingIdentity.sql'
+$bindingLifecycleConflictPath = Join-Path $RepoRoot 'scripts\validation\fixtures\PitxSubmissionReportPermissionConflict.BindingLifecycle.sql'
+$unauthorizedRoleConflictPath = Join-Path $RepoRoot 'scripts\validation\fixtures\PitxSubmissionReportPermissionConflict.UnauthorizedActiveRole.sql'
 $fixturePaths = @(
-    (Join-Path $RepoRoot 'scripts\validation\fixtures\PitxSubmissionReportPermissionUpgrade.Before.sql'),
-    (Join-Path $RepoRoot 'scripts\validation\fixtures\PitxSubmissionReportPermissionUpgrade.AfterFirst.sql'),
-    (Join-Path $RepoRoot 'scripts\validation\fixtures\PitxSubmissionReportPermissionUpgrade.AfterReplay.sql'),
-    (Join-Path $RepoRoot 'scripts\validation\fixtures\PitxSubmissionReportPermissionConflict.PermissionIdentity.sql'),
-    (Join-Path $RepoRoot 'scripts\validation\fixtures\PitxSubmissionReportPermissionConflict.BindingIdentity.sql'),
-    (Join-Path $RepoRoot 'scripts\validation\fixtures\PitxSubmissionReportPermissionConflict.BindingLifecycle.sql'),
-    (Join-Path $RepoRoot 'scripts\validation\fixtures\PitxSubmissionReportPermissionConflict.UnauthorizedActiveRole.sql'))
+    $beforeFixturePath,
+    $retainedApplicationFixturePath,
+    $afterFirstFixturePath,
+    $afterReplayFixturePath,
+    $permissionIdentityConflictPath,
+    $bindingIdentityConflictPath,
+    $bindingLifecycleConflictPath,
+    $unauthorizedRoleConflictPath)
 $generatedPaths = @(
     (Join-Path $RepoRoot 'build\generated\exitpass-full-object.generated.sql'),
     (Join-Path $RepoRoot 'build\generated\v13-central-pms-alignment.generated.sql'))
@@ -74,9 +83,10 @@ if (-not $atlasSum.Contains('20261215120000_pitx_submission_report_permission.sq
     throw 'Atlas checksum manifest does not include the PITX submission report permission migration.'
 }
 
-$beforeFixture = Get-Content -LiteralPath $fixturePaths[0] -Raw
-$afterFirstFixture = Get-Content -LiteralPath $fixturePaths[1] -Raw
-$afterReplayFixture = Get-Content -LiteralPath $fixturePaths[2] -Raw
+$beforeFixture = Get-Content -LiteralPath $beforeFixturePath -Raw
+$retainedApplicationFixture = Get-Content -LiteralPath $retainedApplicationFixturePath -Raw
+$afterFirstFixture = Get-Content -LiteralPath $afterFirstFixturePath -Raw
+$afterReplayFixture = Get-Content -LiteralPath $afterReplayFixturePath -Raw
 foreach ($required in @(
     'system_administrator_permission_count',
     'operations_supervisor_permission_count',
@@ -92,15 +102,28 @@ foreach ($required in @(
 }
 
 $conflictMarkers = @(
-    @{ Path = $fixturePaths[3]; Marker = 'SET permission_id = gen_random_uuid()' },
-    @{ Path = $fixturePaths[4]; Marker = 'SET role_permission_id = gen_random_uuid()' },
-    @{ Path = $fixturePaths[5]; Marker = "SET binding_status = 'REVOKED'" },
-    @{ Path = $fixturePaths[6]; Marker = "'SITE_OPERATOR'" })
+    @{ Path = $permissionIdentityConflictPath; Marker = 'SET permission_id = gen_random_uuid()' },
+    @{ Path = $bindingIdentityConflictPath; Marker = 'SET role_permission_id = gen_random_uuid()' },
+    @{ Path = $bindingLifecycleConflictPath; Marker = "SET binding_status = 'REVOKED'" },
+    @{ Path = $unauthorizedRoleConflictPath; Marker = "'SITE_OPERATOR'" })
 foreach ($fixture in $conflictMarkers) {
     if (-not (Get-Content -LiteralPath $fixture.Path -Raw).Contains($fixture.Marker)) {
         throw "Conflict fixture is missing '$($fixture.Marker)'."
     }
 }
+foreach ($required in @(
+    'ACCEPTED_APPLICATION_RECONCILED',
+    'PITX_REPORT_UPGRADE_RETAINED_APPLICATION_PROFILE',
+    'cash-custody-movements.acknowledge',
+    'cash-custody-movements.correct',
+    'cash-custody-movements.read',
+    'fiscal-reporting.z.generate',
+    'exact approved 30-permission baseline')) {
+    if (-not $retainedApplicationFixture.Contains($required)) {
+        throw "Retained application profile fixture is missing '$required'."
+    }
+}
+
 foreach ($required in @(
     'permission_row_version',
     'system_administrator_binding_row_version',
@@ -112,8 +135,8 @@ foreach ($required in @(
 foreach ($required in @(
     'system_administrator_permission_count + 1',
     'operations_supervisor_permission_count + 1',
-    'SYSTEM_ADMINISTRATOR=43',
-    'OPERATIONS_SUPERVISOR=21',
+    'CANONICAL_DATABASE: SYSTEM_ADMINISTRATOR=43, OPERATIONS_SUPERVISOR=21',
+    'ACCEPTED_APPLICATION_RECONCILED: SYSTEM_ADMINISTRATOR=43, OPERATIONS_SUPERVISOR=31',
     'Forward permission upgrade changed users.',
     'Forward permission upgrade changed user-role assignments.',
     'Forward permission upgrade changed role scope grants.',
@@ -126,7 +149,8 @@ foreach ($required in @(
 }
 
 foreach ($required in @(
-    '42/20 to 43/21 permission transition',
+    'CANONICAL_DATABASE=42/20->43/21',
+    'ACCEPTED_APPLICATION_RECONCILED=42/30->43/31',
     'First upgrade changed a retained user, assignment, scope, or unrelated permission binding.',
     'First upgrade did not preserve all three populated fixture scopes.')) {
     if (-not $afterFirstFixture.Contains($required)) {

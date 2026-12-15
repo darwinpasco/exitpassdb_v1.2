@@ -53,19 +53,30 @@ BEGIN
     END IF;
 
     IF expected.system_administrator_permission_count <> 42
-       OR expected.operations_supervisor_permission_count <> 20
+       OR NOT (
+           (expected.profile_name = 'CANONICAL_DATABASE'
+            AND expected.operations_supervisor_permission_count = 20)
+           OR
+           (expected.profile_name = 'ACCEPTED_APPLICATION_RECONCILED'
+            AND expected.operations_supervisor_permission_count = 30))
        OR (SELECT count(*)
         FROM identity.role_permissions binding
         JOIN identity.roles role ON role.role_id = binding.role_id
         WHERE role.role_code = 'SYSTEM_ADMINISTRATOR'
-          AND binding.binding_status::text = 'ACTIVE') <> 43
+          AND binding.binding_status::text = 'ACTIVE')
+          <> expected.system_administrator_permission_count + 1
        OR (SELECT count(*)
            FROM identity.role_permissions binding
            JOIN identity.roles role ON role.role_id = binding.role_id
            WHERE role.role_code = 'OPERATIONS_SUPERVISOR'
-             AND binding.binding_status::text = 'ACTIVE') <> 21 THEN
-        RAISE EXCEPTION 'Final canonical PITX report permission totals are not SYSTEM_ADMINISTRATOR=43 and OPERATIONS_SUPERVISOR=21.';
+             AND binding.binding_status::text = 'ACTIVE')
+          <> expected.operations_supervisor_permission_count + 1 THEN
+        RAISE EXCEPTION 'Final PITX report permission totals do not reflect exactly one new binding for profile %.',
+            expected.profile_name;
     END IF;
+
+    -- CANONICAL_DATABASE: SYSTEM_ADMINISTRATOR=43, OPERATIONS_SUPERVISOR=21.
+    -- ACCEPTED_APPLICATION_RECONCILED: SYSTEM_ADMINISTRATOR=43, OPERATIONS_SUPERVISOR=31.
 
     SELECT array_agg(role.role_code::text ORDER BY role.role_code)
     INTO actual_roles
@@ -206,4 +217,10 @@ BEGIN
     END IF;
 END $$;
 
-SELECT 'PITX_SUBMISSION_REPORT_PERMISSION_UPGRADE_VALID' AS validation_result;
+SELECT profile_name,
+       system_administrator_permission_count AS system_administrator_before,
+       system_administrator_permission_count + 1 AS system_administrator_after,
+       operations_supervisor_permission_count AS operations_supervisor_before,
+       operations_supervisor_permission_count + 1 AS operations_supervisor_after,
+       'PITX_SUBMISSION_REPORT_PERMISSION_UPGRADE_VALID' AS validation_result
+FROM public.pitx_submission_report_permission_expectation;

@@ -47,19 +47,33 @@ BEGIN
     FROM public.pitx_submission_report_permission_expectation;
 
     IF expected.system_administrator_permission_count <> 42
-       OR expected.operations_supervisor_permission_count <> 20
+       OR NOT (
+           (expected.profile_name = 'CANONICAL_DATABASE'
+            AND expected.operations_supervisor_permission_count = 20)
+           OR
+           (expected.profile_name = 'ACCEPTED_APPLICATION_RECONCILED'
+            AND expected.operations_supervisor_permission_count = 30))
        OR (SELECT count(*)
            FROM identity.role_permissions binding
            JOIN identity.roles role ON role.role_id = binding.role_id
            WHERE role.role_code = 'SYSTEM_ADMINISTRATOR'
-             AND binding.binding_status::text = 'ACTIVE') <> 43
+              AND binding.binding_status::text = 'ACTIVE')
+          <> expected.system_administrator_permission_count + 1
        OR (SELECT count(*)
            FROM identity.role_permissions binding
            JOIN identity.roles role ON role.role_id = binding.role_id
            WHERE role.role_code = 'OPERATIONS_SUPERVISOR'
-             AND binding.binding_status::text = 'ACTIVE') <> 21 THEN
-        RAISE EXCEPTION 'First upgrade did not produce the expected canonical 42/20 to 43/21 permission transition.';
+              AND binding.binding_status::text = 'ACTIVE')
+          <> expected.operations_supervisor_permission_count + 1 THEN
+        RAISE EXCEPTION 'First upgrade did not produce the expected +1 transition for profile % (SYSTEM_ADMINISTRATOR %, OPERATIONS_SUPERVISOR %).',
+            expected.profile_name,
+            expected.system_administrator_permission_count,
+            expected.operations_supervisor_permission_count;
     END IF;
+
+    -- Expected transitions:
+    -- CANONICAL_DATABASE=42/20->43/21
+    -- ACCEPTED_APPLICATION_RECONCILED=42/30->43/31
 
     SELECT COALESCE(md5(string_agg(row_to_json(human_user)::text,
         '|' ORDER BY human_user.user_id)), md5(''))
